@@ -34,7 +34,11 @@ glide; a ceiling moving up is trivially safe.
 the same number of dB and vice versa, clamped at the ends of the range. Turning Link on or off
 takes the current pair as the baseline, so it never jumps the gain. The coupled value is written
 back to the other parameter on the message thread, so host, UI and saved state agree; the
-helper recognises its own write coming back and does not treat it as a user move.
+helper recognises its own write coming back and does not treat it as a user move. That is exact
+and has no timeout: a control has one write in flight, which the message thread names before it
+sets the parameter, so a write that arrives after thousands of blocks (an offline bounce, a
+stalled host) is still its own; any other value is followed at once. `tests/linked_controls_test.cpp`
+runs randomised interleavings of audio, message thread and host against these rules.
 
 ## 2. Look-ahead, hold and smoothing
 

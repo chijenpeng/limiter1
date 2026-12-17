@@ -60,7 +60,7 @@ Limiter1Processor::Limiter1Processor()
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "OneLimiter", createLayout())
 {
-    link.setRange (Limiter::kMinGainDb, 0.0f);
+    link.setRange (Limiter::kMinGainDb, 0.0f, 0.1f);
     resetLink();
 }
 
@@ -93,12 +93,9 @@ void Limiter1Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
     if (linkResetPending.exchange (false))
         resetLink();
+    link.sample();   // before the parameters are read
     const auto linked = link.update (param (ParamID::threshold), param (ParamID::ceiling), param (ParamID::link) > 0.5f);
-    if (linked.writeThreshold)
-        pendingThreshold.store (linked.thresholdDb);
-    if (linked.writeCeiling)
-        pendingCeiling.store (linked.ceilingDb);
-    if (linked.writeThreshold || linked.writeCeiling)
+    if (linked.trigger)
         triggerAsyncUpdate();
     effectiveThresholdDb.store (linked.thresholdDb);
     effectiveCeilingDb.store (linked.ceilingDb);
@@ -126,18 +123,18 @@ void Limiter1Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     storeMax (gainReductionDb, m.gainReductionDb);
 }
 
-void Limiter1Processor::writeBack (const char* id, std::atomic<float>& pending)
-{
-    const float value = pending.exchange (NAN);
-    if (auto* parameter = apvts.getParameter (id); parameter != nullptr && ! std::isnan (value))
-        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
-}
-
 void Limiter1Processor::handleAsyncUpdate()
 {
     // The Link coupling moved a control: tell the host and the UI (message thread).
-    writeBack (ParamID::threshold, pendingThreshold);
-    writeBack (ParamID::ceiling, pendingCeiling);
+    const auto write = [this] (const char* id)
+    {
+        return [this, id] (float normalised)
+        {
+            if (auto* parameter = apvts.getParameter (id))
+                parameter->setValueNotifyingHost (normalised);
+        };
+    };
+    link.flush (write (ParamID::threshold), write (ParamID::ceiling));
 }
 
 void Limiter1Processor::getStateInformation (juce::MemoryBlock& destData)
@@ -154,6 +151,7 @@ void Limiter1Processor::setStateInformation (const void* data, int sizeInBytes)
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
         return;
     apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    link.invalidate();               // what was coupled before the restore is never written
     linkResetPending.store (true);   // a restored pair is the new baseline for Link: nothing moves on load
 }
 

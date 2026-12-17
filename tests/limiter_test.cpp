@@ -320,27 +320,43 @@ void testBelowThreshold()
     LinkedControls link;
     link.setRange (-30.0f, 0.0f);
     link.reset (0.0f, 0.0f, false);
-    auto r = link.update (-6.0f, -1.0f, false);
-    bool ok = r.thresholdDb == -6.0f && r.ceilingDb == -1.0f && ! r.writeThreshold && ! r.writeCeiling;
-    r = link.update (-6.0f, -1.0f, true);                  // Link on: baseline, no jump
-    ok = ok && r.thresholdDb == -6.0f && r.ceilingDb == -1.0f && ! r.writeCeiling;
-    r = link.update (-9.0f, -1.0f, true);                  // threshold -3 dB: ceiling follows
-    ok = ok && r.thresholdDb == -9.0f && std::abs (r.ceilingDb + 4.0f) < 1e-5f && r.writeCeiling;
-    r = link.update (-9.0f, -1.0f, true);                  // the write has not landed yet
-    ok = ok && std::abs (r.ceilingDb + 4.0f) < 1e-5f && ! r.writeCeiling && ! r.writeThreshold;
-    r = link.update (-9.0f, -4.0f, true);                  // it lands: not a move
-    ok = ok && r.thresholdDb == -9.0f && std::abs (r.ceilingDb + 4.0f) < 1e-5f && ! r.writeCeiling && ! r.writeThreshold;
-    r = link.update (-9.0f, -2.0f, true);                  // ceiling +2 dB: threshold follows
-    ok = ok && std::abs (r.thresholdDb + 7.0f) < 1e-5f && r.ceilingDb == -2.0f && r.writeThreshold;
-    r = link.update (-7.0f, -2.0f, true);
-    r = link.update (-29.0f, -2.0f, true);                 // -22 dB: the ceiling clamps at -24
-    ok = ok && r.thresholdDb == -29.0f && std::abs (r.ceilingDb + 24.0f) < 1e-5f && r.writeCeiling;
-    r = link.update (-29.0f, -24.0f, true);
-    r = link.update (-29.0f, -24.0f, false);               // Link off: nothing moves
-    ok = ok && r.thresholdDb == -29.0f && std::abs (r.ceilingDb + 24.0f) < 1e-5f && ! r.writeCeiling;
-    r = link.update (-6.0f, -24.0f, false);                // unlinked: independent
+    float rawT = -6.0f, rawC = -1.0f;   // the parameters
+    const auto block = [&] (bool linked) { link.sample(); return link.update (rawT, rawC, linked); };
+    const auto messageThread = [&]   // writes what was posted, as the AsyncUpdater does
+    {
+        link.flush ([&] (float n) { rawT = std::round ((-30.0f + 30.0f * n) * 10.0f) / 10.0f; },
+                    [&] (float n) { rawC = std::round ((-30.0f + 30.0f * n) * 10.0f) / 10.0f; });
+    };
+    auto r = block (false);
+    bool ok = r.thresholdDb == -6.0f && r.ceilingDb == -1.0f && ! r.trigger;
+    r = block (true);                                      // Link on: baseline, no jump
+    ok = ok && r.thresholdDb == -6.0f && r.ceilingDb == -1.0f && ! r.trigger;
+    rawT = -9.0f;
+    r = block (true);                                      // threshold -3 dB: ceiling follows
+    ok = ok && r.thresholdDb == -9.0f && std::abs (r.ceilingDb + 4.0f) < 1e-5f && r.trigger;
+    for (int i = 0; i < 5000; ++i)                         // the message thread is late, however late
+        r = block (true);
+    ok = ok && std::abs (r.ceilingDb + 4.0f) < 1e-5f && r.thresholdDb == -9.0f && rawC == -1.0f;
+    messageThread();                                       // the write lands: not a move
+    r = block (true);
+    ok = ok && rawC == -4.0f && r.thresholdDb == -9.0f && std::abs (r.ceilingDb + 4.0f) < 1e-5f && ! r.trigger;
+    r = block (true);
+    ok = ok && r.thresholdDb == -9.0f && std::abs (r.ceilingDb + 4.0f) < 1e-5f;
+    rawC = -2.0f;                                          // ceiling +2 dB by the host: threshold follows
+    r = block (true);
+    ok = ok && std::abs (r.thresholdDb + 7.0f) < 1e-5f && r.ceilingDb == -2.0f && r.trigger;
+    messageThread();
+    rawT = -29.0f;                                         // -22 dB
+    r = block (true);
+    ok = ok && r.thresholdDb == -29.0f && std::abs (r.ceilingDb + 24.0f) < 1e-5f && r.trigger;
+    messageThread();
+    r = block (true);
+    r = block (false);                                     // Link off: nothing moves
+    ok = ok && r.thresholdDb == -29.0f && std::abs (r.ceilingDb + 24.0f) < 1e-5f && ! r.trigger;
+    rawT = -6.0f;                                          // unlinked: independent
+    r = block (false);
     ok = ok && r.thresholdDb == -6.0f && std::abs (r.ceilingDb + 24.0f) < 1e-5f;
-    check (ok, "Link coupling: equal-dB moves, write-back round trip, clamping, no jump when toggled");
+    check (ok, "Link coupling: equal-dB moves, write-back round trip even 5000 blocks late, no jump when toggled");
 
     for (int linked = 0; linked < 2; ++linked)
     {

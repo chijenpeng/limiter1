@@ -1,5 +1,21 @@
 # Limiter1 release notes
 
+## v0.1.2
+
+- Link: with Link on, a Threshold or Ceiling change made by host automation could go wrong when the
+  host's message thread was late, for example during an offline bounce or at small buffer sizes. The
+  other control fell back to its old value (6 dB louder after a 6 dB Threshold change, up to 14 dB
+  on a Threshold ramp) and then moved Threshold or Ceiling by itself (a Threshold set to -12 dB
+  ended at -18 dB). The two controls now stay together however late the message thread runs.
+  Link off is not affected, and turning Link on still never changes the sound. Parameters, ranges
+  and defaults are unchanged.
+- Checked for this version on macOS (Apple Silicon): CTest 2/2 (limiter_test 39 checks, 0 failures;
+  link_test 2100 randomised host/message-thread interleavings, 0 failures); editor snapshot rendered
+  and identical to docs/editor.png; AU and VST3 slices arm64 + x86_64 (lipo); the built VST3 loaded
+  in a test host, 26 Link checks passed, including an offline render with the message loop not
+  pumped, a ramped Threshold and a 200 ms message-thread stall at 64-sample blocks.
+- Windows x64: result pending.
+
 ## v0.1.1
 
 - Meters: the Attenuation meter and the input/output peak meters now show every peak and reduction

@@ -63,11 +63,9 @@ private:
     int choice (const char* id, int lastIndex) const noexcept { return juce::jlimit (0, lastIndex, juce::roundToInt (param (id))); }
     /** The current Threshold / Ceiling pair becomes Link's baseline: nothing moves. */
     void resetLink() noexcept;
-    void writeBack (const char* id, std::atomic<float>& pending);
 
     limiter1::Limiter limiter;
     limiter1::LinkedControls link;
-    std::atomic<float> pendingThreshold { NAN }, pendingCeiling { NAN };
     std::atomic<bool> linkResetPending { false };   // a restored state re-baselines Link, on the audio thread
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Limiter1Processor)

@@ -75,11 +75,15 @@ VST3 bundles into the current user's Audio Plug-Ins folders, configure with
 `limiter1_test` (CTest `limiter_test`) checks latency, threshold and ceiling gain, release,
 Auto Release, fader clicks, the quantizer, noise shaping, determinism and the ceiling in every
 domain (zero overshoot on squares, impulses, bursts, tones and noise at every supported rate).
-It prints PASS or FAIL per check and exits non-zero on any failure.
+It prints PASS or FAIL per check and exits non-zero on any failure. `limiter1_link_test` (CTest
+`link_test`) runs randomised interleavings of the audio thread, the message thread and the host over
+the Link coupling and checks that Threshold and Ceiling stay together however late the message
+thread runs.
 
 ```sh
 ./build/limiter1_test            # all checks
 ./build/limiter1_test ceiling    # one group: latency, threshold, release, auto, clicks, quantizer, shaping, determinism, ceiling
+./build/limiter1_link_test       # the Link coupling
 cmake --build build --target limiter1_snapshot
 ./build/limiter1_snapshot_artefacts/Release/limiter1_snapshot docs/editor.png
 ```
