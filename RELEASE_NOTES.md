@@ -14,7 +14,7 @@
   and identical to docs/editor.png; AU and VST3 slices arm64 + x86_64 (lipo); the built VST3 loaded
   in a test host, 26 Link checks passed, including an offline render with the message loop not
   pumped, a ramped Threshold and a 200 ms message-thread stall at 64-sample blocks.
-- Windows x64: result pending.
+- Windows x64: VST3 built natively with MSVC on windows-2022; CTest 2/2 (limiter_test and link_test, 0 failures) passed there. Requires the Microsoft Visual C++ x64 Redistributable.
 
 ## v0.1.1
 
